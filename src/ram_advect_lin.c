@@ -4,6 +4,7 @@
 
 //<INCLUDES>
 #include "fargo3d.h"
+#include "ram_index.h"
 //<\INCLUDES>
 
 void AdvectRAMlin_cpu(real dt, Field *F) {
@@ -42,7 +43,7 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
   int l_star;
   int l_starp;
   int umin_total;
-  real phistarmin_last;
+  int n;
   real deltax;
   real deltax0;
   real deltax1;
@@ -73,8 +74,10 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
       llxp = lxp; 
       
 
-      id_star  = (int) ( (phistarmin[ll]-_xmin)/(_xmax-_xmin)*size_x);   //p(i)
-      id_starp = (int) ( (phistarmin[llxp]-_xmin)/(_xmax-_xmin)*size_x); //p(i+1)
+      RAM_LOCATE(id_star,  phistarmin[ll],
+                 (phistarmin[ll]  -_xmin)/(_xmax-_xmin), size_x); //p(i)
+      RAM_LOCATE(id_starp, phistarmin[llxp],
+                 (phistarmin[llxp]-_xmin)/(_xmax-_xmin), size_x); //p(i+1)
       
 
       l_star   = id_star  + j*pitch + k*stride;
@@ -106,7 +109,15 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
       aux[ll] += f[l_starp]*deltax2; 
       aux[ll] += 0.5*slopes[l_starp]*(deltax3*deltax3-deltax4*deltax4);
 
-      for(m=id_star+1; m<id_starp; m++) aux[ll] += f[m+j*pitch+k*stride]*(xmin(m+1)-xmin(m));
+      /* Whole cells strictly between p(i) and p(i+1), middle term of Eq. (22).
+         The sum must be cyclic: across the periodic boundary p(i+1) < p(i),
+         and the original loop was empty, dropping these cells.  umin_total is
+         already the cyclic count, giving umin_total-1 whole cells. */
+      for (n = 1; n < umin_total; n++) {
+        m = id_star + n;
+        if (m >= size_x) m -= size_x;
+        aux[ll] += f[m+j*pitch+k*stride]*(xmin(m+1)-xmin(m));
+      }
 
       aux[ll] /= (xmin(i+1)-xmin(i));
 //<\#>

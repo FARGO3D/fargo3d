@@ -49,6 +49,7 @@ void RamComputeUstar_cpu(real dt) {
 //<CONSTANT>
 // real xmin(Nx+2*NGHX+1);
 // real ymin(Ny+2*NGHY+1);
+// real zmin(Nz+2*NGHZ+1);
 //<\CONSTANT>
 
 //<MAIN_LOOP>
@@ -68,17 +69,25 @@ void RamComputeUstar_cpu(real dt) {
 	ll = l;
 	ll2D = l2D;
 
+	// vx is a linear velocity: the angular shift divides by the cylindrical
+	// radius, which is ymed(j)*sin(zmed(k)) in SPHERICAL (as in momenta_x.c).
 #ifdef CARTESIAN
 	phistarmin[ll] = xmin(i) - vxmed[ll2D]*dt;
-#else
-	phistarmin[ll] = xmin(i) - vxmed[ll2D]*dt/ymed(j);                
+#endif
+#ifdef CYLINDRICAL
+	phistarmin[ll] = xmin(i) - vxmed[ll2D]*dt/ymed(j);
+#endif
+#ifdef SPHERICAL
+	phistarmin[ll] = xmin(i) - vxmed[ll2D]*dt/(ymed(j)*sin(zmed(k)));
 #endif
 
-	// Periodicity
+	// Periodicity.  The folded domain is half-open, [_xmin,_xmax), since
+	// _xmax is identified with _xmin.  Admitting _xmax gave u = 1 and an
+	// index one past the end of Xmed/Xmin.
 	while(phistarmin[ll] < _xmin) {
 	  phistarmin[ll] += (_xmax-_xmin);
 	}
-	while(phistarmin[ll] > _xmax) {
+	while(phistarmin[ll] >= _xmax) {
 	  phistarmin[ll] -= (_xmax-_xmin);
 	}
 

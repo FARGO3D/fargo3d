@@ -7,7 +7,10 @@
 //mesh.c prototypes
 real ux(real);
 real uy(real);
-real bisect(real a, real b, int N, real (*u)(real), int);
+real ux_indexmap(real);
+real bisect_abs(real a, real b, real target, real (*u)(real));
+real xmin_node(int i, int ntot);
+real ymin_node(int j_global);
 void compute_ux_constants(void);
 
 //matplotlib.c prototypes

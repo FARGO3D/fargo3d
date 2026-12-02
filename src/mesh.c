@@ -38,6 +38,10 @@ real ux(real x) { //Integral of \psi
 }
 
 void compute_ux_constants(){
+  /* x_mesh_I is otherwise only set inside ux().  This function now runs
+     before any ux() call, so set it explicitly (this also removes a
+     dependence on the evaluation order of "-gx_p(-XMB) + ux(-XMB)"). */
+  x_mesh_I = (XMAX-XMIN) + XMC*(XMA + XMB);
   Xmc0 = - fx   (XMIN)             ;
   Xmc1 = - gx_p (-XMB) + ux(-XMB) ; 
   Xmc2 = - hx   (-XMA) + ux(-XMA) ;
@@ -92,36 +96,69 @@ real psi_y(real y) { //Mesh density function
 }
 
 
-real bisect(real a, real b, int N, real (*u)(real), int option) {
-  int i;
-  if (a>b) prs_error("Error! a>b\n");
-  
-  real delta = 1e-16;
-  int nmax = (int)((log(b-a)-log(delta))/log(2)) - 1;
+/* ==========================================================================
+ * Index map and mesh-node construction.
+ *
+ * RAM finds the departure cell p(i) by inverting the cumulative mesh-density
+ * function u(x) (method paper, Eqs. 26-29), using the UX() macro in define.h.
+ * The mesh nodes must be the roots of that same expression: a different
+ * (even algebraically identical) evaluation of u disagrees at roundoff level,
+ * and (int)(UX(Xmin[i])*Nx) stops being i.
+ *
+ * ux_indexmap() is a host-side copy of UX(), evaluated in the same order from
+ * the same constants.
+ * ========================================================================*/
+real ux_indexmap(real x) {
+  /* Local names as in the <EXTERNAL> block of ram_compute_ustar.c, so that
+     FX/GX_P/GX_M/HX expand identically. */
+  const real xma = XMA;
+  const real xmb = XMB;
+  const real xmc = XMC;
+  const real x_mesh_I = X_mesh_I;
+  real output = 0.0;
+  if ( x <= -xmb              ) output = FX   (x) + Xmc0 ;
+  if ( x >  -xmb && x <= -xma ) output = GX_P (x) + Xmc1 ;
+  if ( x >  -xma && x <=  xma ) output = HX   (x) + Xmc2 ;
+  if ( x >   xma && x <=  xmb ) output = GX_M (x) + Xmc3 ;
+  if ( x >   xmb              ) output = FX   (x) + Xmc4 ;
+  return output;
+}
 
-  real du = 1.0/(real)(N-1); 
-  real rhs, fa, fb, fc, c;
-
-  if (option == 0) rhs = u(a) + du;
-  if (option == 1) rhs = u(b) - du; // Used to fill ghost zones
-
-  for (i=0; i<nmax; i++) {
+/* Smallest representable x in [a,b] with u(x) >= target.
+ *
+ * Replaces the chained bisect() (target u(previous_node) + du), whose error
+ * accumulated along the mesh, so that the mesh did not close on XMAX.  With an
+ * absolute target each node is found independently.  Bisection runs to the
+ * last representable bit; "smallest x with u(x) >= target" makes truncation
+ * of u*N land on the intended index. */
+real bisect_abs(real a, real b, real target, real (*u)(real)) {
+  real c;
+  if (a > b) prs_error("Error! bisect_abs called with a>b\n");
+  for (;;) {
     c = 0.5*(a + b);
-
-    fa = u(a) - rhs;
-    fb = u(b) - rhs;
-    fc = u(c) - rhs;
- 
-    if (fabs(fc) <= 1e-16) return c;
-
-    if (fa*fc < 0.0)
-	    b = c;
-    else if (fb*fc < 0.0)
-      a = c;
-    else {
-      masterprint("Error! No root in the interval [%16.16lf,%16.16lf]\n",a,b);
-      prs_exit(1); 
-    }
+    if (c <= a || c >= b) break;   /* a and b are adjacent doubles */
+    if (u(c) < target) a = c;
+    else               b = c;
   }
-  return c;  
+  return b;
+}
+
+/* Azimuthal node i, i = 0 .. Nx+2*NGHX.  The end points are exact, so the
+ * mesh closes and a departure point folded into [XMIN,XMAX) always lies in a
+ * real cell. */
+real xmin_node(int i, int ntot) {
+  if (i <= 0)     return XMIN;
+  if (i >= ntot)  return XMAX;
+  return bisect_abs(XMIN, XMAX, (real)i/(real)ntot, ux_indexmap);
+}
+
+/* Radial node, indexed globally: j_global = NGHY is YMIN, NY+NGHY is YMAX.
+ * Ghost nodes (targets outside [0,1]) use the same inversion, since uy is
+ * monotone beyond the domain as well. */
+real ymin_node(int j_global) {
+  real target;
+  if (j_global == NGHY)      return YMIN;
+  if (j_global == NY+NGHY)   return YMAX;
+  target = (real)(j_global-NGHY)/(real)NY;
+  return bisect_abs(0.5*YMIN, 1.5*YMAX, target, uy);
 }
