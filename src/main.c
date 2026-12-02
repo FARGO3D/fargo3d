@@ -303,7 +303,7 @@ if (*SPACING=='N'){
 /* RAM finds the departure cell by inverting the mesh-density function u
    (ram_index.h).  A mesh read from domain_x.dat (Spacing F) is unrelated to u,
    so every index would be silently wrong. */
-if (*SPACING=='F') {
+if (toupper(*SPACING)=='F') {
   mastererr ("Error: RAM cannot be used with SPACING = 'F'.\n");
   mastererr ("RAM indexes the mesh through the cumulative mesh-density function,\n");
   mastererr ("which is unrelated to a mesh supplied via domain_x.dat.\n");

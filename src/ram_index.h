@@ -53,11 +53,12 @@
 
 #define RAM_LOCATE(p, phi, ucand, size_x)                                     \
   do {                                                                        \
+    const real _ram_phi = (phi);                                              \
     (p) = (int) ((ucand)*(size_x));                                           \
     /* phi < XMAX, so u rounding up to 1 means the last cell, not cell 0.   */ \
     if ((p) >= (size_x)) (p) = (size_x)-1;                                    \
     if ((p) <  0)        (p) = 0;                                             \
     /* Enforce the definition, Eq. (21).                                    */ \
-    while ((p) > 0 && (phi) < xmin(p))                    (p)--;              \
-    while ((p) < (size_x)-1 && (phi) >= xmin((p)+1))      (p)++;              \
+    while ((p) > 0 && _ram_phi < xmin(p))                    (p)--;           \
+    while ((p) < (size_x)-1 && _ram_phi >= xmin((p)+1))      (p)++;           \
   } while (0)

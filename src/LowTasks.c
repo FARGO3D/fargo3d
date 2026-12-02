@@ -210,7 +210,6 @@ void InitSpace() {
   boolean already_z=NO;
   int temp, relay;
   int init = 0;
-  int j_global, j_local;
 
  
   if (*SPACING=='F') { //Fixed spacing
@@ -276,13 +275,12 @@ void InitSpace() {
 
  else if (*SPACING=='N') {
 
+#ifdef X
     /* The UX() constants must exist before the nodes are built, because the
        nodes are now the roots of UX() itself (ux_indexmap() in mesh.c).
        Previously the nodes came from ux(), so the mesh and the map RAM
        inverts were two different roundings of u. */
     compute_ux_constants();
-
-#ifdef X
     /* Absolute targets: Xmin(i) solves UX(x) = i/(Nx+2*NGHX) independently.
        The chained form accumulated root-finding error along the mesh, so the
        mesh did not close on XMAX and (int)(UX(Xmin(i))*Nx) could differ
@@ -293,22 +291,10 @@ void InitSpace() {
 #endif //X
 #ifdef Y
   /* Same for Y.  ymin_node() is indexed globally, so all ranks build
-     bitwise identical nodes. */
-  for (j_global = NGHY; j_global < NY+NGHY+1; j_global++) { //Global loop
-    j_local = j_global - Y0;
-    if ( (j_local > 0) && (j_local <= Ny+2*NGHY) )
-      Ymin(j_local)  =  ymin_node(j_global);
+     bitwise identical nodes across active and ghost zones. */
+  for (j = 0; j < Ny+2*NGHY+1; j++) {
+    Ymin(j) = ymin_node(j + Y0);
   }
-  // Ghost zones come from the same absolute inversion (targets outside [0,1])
-  if (J == 0) {
-    for (j = 0; j < NGHY; j++)
-      Ymin(NGHY - (j+1)) = ymin_node(NGHY - (j+1));
-  }
-  if (J == Ncpu_x - 1) {
-    for (j = 0; j < NGHY; j++)
-      Ymin(Ny+NGHY+j+1) = ymin_node(Ny+NGHY+j+1 + Y0);
-  }
-
 #endif //Y
 
 #ifdef Z

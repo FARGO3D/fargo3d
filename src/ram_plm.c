@@ -33,6 +33,10 @@ void RamSlopes_cpu(Field *Q){
   int llxp;
   real dqm;
   real dqp;
+  real rawm;
+  real rawp;
+  real s_harm;
+  real s_max;
   real dxmed;
   real dxmedp;
 //<\INTERNAL>
@@ -63,11 +67,17 @@ void RamSlopes_cpu(Field *Q){
 	dxmed  = 0.5*( Sxi(i) + Sxi(ixm) );
 	dxmedp = 0.5*( Sxi(ixp) + Sxi(i) );
 
-	dqm = (q[ll]-q[llxm])/dxmed;
-	dqp = (q[llxp]-q[ll])/dxmedp;
+	rawm = q[ll]-q[llxm];
+	rawp = q[llxp]-q[ll];
+	dqm = rawm/dxmed;
+	dqp = rawp/dxmedp;
 	if(dqp*dqm<=0.0)  slope[ll] = 0.0;
 #ifndef DONOR
-	else  slope[ll] = (2.*dqp*dqm)/(dqm+dqp);
+	else {
+	  s_harm = (2.*dqp*dqm)/(dqm+dqp);
+	  s_max  = 2.0*min2(fabs(rawm),fabs(rawp))/Sxi(i);
+	  slope[ll] = (s_harm > 0.0) ? min2(s_harm, s_max) : max2(s_harm, -s_max);
+	}
 #else
 	else  slope[ll] = 0.0;
 #endif

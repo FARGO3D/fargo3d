@@ -105,23 +105,22 @@ real psi_y(real y) { //Mesh density function
  * (even algebraically identical) evaluation of u disagrees at roundoff level,
  * and (int)(UX(Xmin[i])*Nx) stops being i.
  *
- * ux_indexmap() is a host-side copy of UX(), evaluated in the same order from
- * the same constants.
+ * ux_indexmap() binds the local names expected by define.h's UX() macro
+ * and evaluates UX() directly from the same constants.
  * ========================================================================*/
 real ux_indexmap(real x) {
   /* Local names as in the <EXTERNAL> block of ram_compute_ustar.c, so that
-     FX/GX_P/GX_M/HX expand identically. */
+     UX()/FX()/GX_P()/GX_M()/HX() expand identically. */
+  const real xmc0 = Xmc0;
+  const real xmc1 = Xmc1;
+  const real xmc2 = Xmc2;
+  const real xmc3 = Xmc3;
+  const real xmc4 = Xmc4;
   const real xma = XMA;
   const real xmb = XMB;
   const real xmc = XMC;
   const real x_mesh_I = X_mesh_I;
-  real output = 0.0;
-  if ( x <= -xmb              ) output = FX   (x) + Xmc0 ;
-  if ( x >  -xmb && x <= -xma ) output = GX_P (x) + Xmc1 ;
-  if ( x >  -xma && x <=  xma ) output = HX   (x) + Xmc2 ;
-  if ( x >   xma && x <=  xmb ) output = GX_M (x) + Xmc3 ;
-  if ( x >   xmb              ) output = FX   (x) + Xmc4 ;
-  return output;
+  return UX(x);
 }
 
 /* Smallest representable x in [a,b] with u(x) >= target.
@@ -132,8 +131,13 @@ real ux_indexmap(real x) {
  * last representable bit; "smallest x with u(x) >= target" makes truncation
  * of u*N land on the intended index. */
 real bisect_abs(real a, real b, real target, real (*u)(real)) {
-  real c;
+  real c, ua, ub;
   if (a > b) prs_error("Error! bisect_abs called with a>b\n");
+  ua = u(a);
+  ub = u(b);
+  if (!(ua <= target && target <= ub))
+    prs_error("Error! bisect_abs target out of bracket [u(a), u(b)]\n");
+  if (ua == target) return a;
   for (;;) {
     c = 0.5*(a + b);
     if (c <= a || c >= b) break;   /* a and b are adjacent doubles */
@@ -154,11 +158,23 @@ real xmin_node(int i, int ntot) {
 
 /* Radial node, indexed globally: j_global = NGHY is YMIN, NY+NGHY is YMAX.
  * Ghost nodes (targets outside [0,1]) use the same inversion, since uy is
- * monotone beyond the domain as well. */
+ * monotone beyond the domain as well; expand [a,b] until target is bracketed. */
 real ymin_node(int j_global) {
-  real target;
+  real target, a, b;
   if (j_global == NGHY)      return YMIN;
   if (j_global == NY+NGHY)   return YMAX;
   target = (real)(j_global-NGHY)/(real)NY;
-  return bisect_abs(0.5*YMIN, 1.5*YMAX, target, uy);
+  a = YMIN;
+  b = YMAX;
+  while (uy(a) > target) {
+    a *= 0.5;
+    if (!(a > 0.0))
+      prs_error("Error! ymin_node failed to bracket lower ghost target\n");
+  }
+  while (uy(b) < target) {
+    b *= 1.5;
+    if (!isfinite(b))
+      prs_error("Error! ymin_node failed to bracket upper ghost target\n");
+  }
+  return bisect_abs(a, b, target, uy);
 }

@@ -141,22 +141,17 @@
 #define MERGE 1
 
 //Definitions used for reductions on CPU and GPU
-/* NaN-propagating MIN/MAX.
- *
- * The original forms ((a)<(b)?(a):(b)) and CUDA's min()/max() discard NaN,
- * since any comparison with NaN is false.  The CFL reduction
- * (reduction_generic.c, reduction_full_generic.c) therefore skipped NaN cells,
- * and a NaN-corrupted state passed the "Null dt" check while the run went on.
- *
- * (a)!=(a) detects NaN without isnan() on the device.  On finite data the
- * result is unchanged.  The stray trailing semicolon of the CPU forms is
- * removed. */
+/* Standard MIN/MAX for CPU and GPU reductions.
+ * CFL NaNs are mapped to 0.0 at the source (cfl.c, cfl_b.c), so plain
+ * reductions propagate invalid cells without multi-evaluating operands
+ * (important for volatile shared-memory reductions on GPU).  The stray
+ * trailing semicolon of the CPU forms is removed. */
 #ifdef __GPU
-#define MIN(a,b) (((a) != (a)) ? (a) : (((b) != (b)) ? (b) : min((a),(b))))
-#define MAX(a,b) (((a) != (a)) ? (a) : (((b) != (b)) ? (b) : max((a),(b))))
+#define MIN(a,b) min((a),(b))
+#define MAX(a,b) max((a),(b))
 #else
-#define MIN(a,b) (((a) != (a)) ? (a) : (((b) != (b)) ? (b) : ((a) < (b) ? (a) : (b))))
-#define MAX(a,b) (((a) != (a)) ? (a) : (((b) != (b)) ? (b) : ((a) > (b) ? (a) : (b))))
+#define MIN(a,b) ((a) < (b) ? (a) : (b))
+#define MAX(a,b) ((a) > (b) ? (a) : (b))
 #endif
 #define max2(a,b) ((a) > (b) ? (a) : (b))
 #define min2(a,b) ((a) < (b) ? (a) : (b))

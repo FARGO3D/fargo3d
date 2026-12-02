@@ -50,6 +50,7 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
   real deltax2;
   real deltax3;
   real deltax4;
+  real acc;
 //<\INTERNAL>
 
 //<CONSTANT>
@@ -87,8 +88,8 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
       while(umin_total < 0) umin_total += size_x;
 
       if(umin_total == 0){
-	      deltax0  = ( phistarmin[lxp]-phistarmin[ll]);
-	      deltax1  = ( phistarmin[lxp]-xmed(id_star) );
+	      deltax0  = ( phistarmin[llxp]-phistarmin[ll]);
+	      deltax1  = ( phistarmin[llxp]-xmed(id_star) );
 	      deltax2 = 0.0;
 	      deltax3 = 0.0;
 	      deltax4 = 0.0;
@@ -96,18 +97,18 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
       else{
         deltax0 = ( xmin(id_star+1)-phistarmin[ll] );
 	      deltax1 = ( xmin(id_star+1)-xmed(id_star)  );
-	      deltax2 = ( phistarmin[lxp]-xmin(id_starp) );
-	      deltax3 = ( phistarmin[lxp]-xmed(id_starp) );
+	      deltax2 = ( phistarmin[llxp]-xmin(id_starp) );
+	      deltax3 = ( phistarmin[llxp]-xmed(id_starp) );
 	      deltax4 = ( xmin(id_starp) -xmed(id_starp) );
       }
 
       deltax  = phistarmin[ll]-xmed(id_star);
 
-      aux[ll]  = f[l_star]*deltax0; 
-      aux[ll] += 0.5*slopes[l_star]*(deltax1*deltax1-deltax*deltax);
+      acc  = f[l_star]*deltax0; 
+      acc += 0.5*slopes[l_star]*(deltax1*deltax1-deltax*deltax);
 
-      aux[ll] += f[l_starp]*deltax2; 
-      aux[ll] += 0.5*slopes[l_starp]*(deltax3*deltax3-deltax4*deltax4);
+      acc += f[l_starp]*deltax2; 
+      acc += 0.5*slopes[l_starp]*(deltax3*deltax3-deltax4*deltax4);
 
       /* Whole cells strictly between p(i) and p(i+1), middle term of Eq. (22).
          The sum must be cyclic: across the periodic boundary p(i+1) < p(i),
@@ -116,10 +117,10 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
       for (n = 1; n < umin_total; n++) {
         m = id_star + n;
         if (m >= size_x) m -= size_x;
-        aux[ll] += f[m+j*pitch+k*stride]*(xmin(m+1)-xmin(m));
+        acc += f[m+j*pitch+k*stride]*(xmin(m+1)-xmin(m));
       }
 
-      aux[ll] /= (xmin(i+1)-xmin(i));
+      aux[ll] = acc / (xmin(i+1)-xmin(i));
 //<\#>
 #ifdef X
       }

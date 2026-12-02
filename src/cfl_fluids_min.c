@@ -11,16 +11,25 @@ void CflFluidsMin() {
       step = Min[i];
   }
   
-  /* Check the local step before the reduction: MPI_MIN on NaN is not
-     specified by the MPI standard, so a NaN may not survive the Allreduce. */
-  if (!(step > SMALLTIME)) {
+  /* Diagnostics before the collective reduction: do not exit on a single
+     rank before MPI_Allreduce() or healthy ranks can deadlock in
+     MPI_Finalize(). Map invalid local steps to 0.0 so MPI_MIN propagates
+     them deterministically to all ranks. */
+  if (!(step > 0.0)) {
     fprintf(stderr,
-            "Error!!!--> Null dt on rank %d: local CFL step = %g.\n"
+            "Error!!!--> Invalid CFL step on rank %d: local dt = %g.\n"
             "The hydrodynamic state is invalid (non-finite or non-positive "
-            "timestep); this indicates corrupted fields rather than a merely "
-            "restrictive CFL condition.\n", CPU_Rank, (double)step);
+            "timestep; NaN cells are mapped to 0 in cfl.c/cfl_b.c); this "
+            "indicates corrupted fields rather than a merely restrictive "
+            "CFL condition.\n", CPU_Rank, (double)step);
     fflush(stderr);
-    prs_exit(1);
+    step = 0.0;
+  } else if (step <= SMALLTIME) {
+    fprintf(stderr,
+            "Error!!!--> Null dt on rank %d: local CFL step = %g "
+            "(<= SMALLTIME = %g).\n",
+            CPU_Rank, (double)step, (double)SMALLTIME);
+    fflush(stderr);
   }
 
 #ifdef FLOAT

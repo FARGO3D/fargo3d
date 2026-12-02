@@ -288,7 +288,7 @@ MAKEFILE += ${SCRIPTSDIR}/make.py
 
 GLOBAL   = ${MAKEFILE} ${SCRIPTSDIR}/c2cuda.py ${FARGO_OPT_FILE}
 
-GLOBAL += fargo3d.h define.h types_def.h prototypes.h fondam.h structs.h
+GLOBAL += fargo3d.h define.h types_def.h prototypes.h fondam.h structs.h ram_index.h
 
 BOUNDARIES_DEP = boundparser.py boundary_template.c  \
 	    	 $(wildcard ${SETUPSDIR}/${SETUP}/$(SETUP).bound.*)
