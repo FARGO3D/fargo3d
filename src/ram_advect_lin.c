@@ -12,6 +12,9 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
 //<USER_DEFINED>
   INPUT(Slope);
   INPUT(F);
+  INPUT(Density);
+  INPUT(DivRho);
+  INPUT(DensStar);
   INPUT(PhiStarmin);
   DRAFT(Pressure);
 //<\USER_DEFINED>
@@ -19,6 +22,9 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
 //<EXTERNAL>
   real* f        = F->field_cpu;
   real* slopes   = Slope->field_cpu;
+  real* rho      = Density->field_cpu;
+  real* q        = DivRho->field_cpu;
+  real* s_rho    = DensStar->field_cpu;
   real* phistarmin = PhiStarmin->field_cpu;
   real* aux   = Pressure->field_cpu;
   int pitch  = Pitch_cpu;
@@ -29,6 +35,7 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
   int size_z = Nz+2*NGHZ;
   real _xmax = XMAX;
   real _xmin = XMIN;
+  int is_rho = (F == Density);
 //<\EXTERNAL>
 
 //<INTERNAL>
@@ -51,6 +58,7 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
   real deltax3;
   real deltax4;
   real acc;
+  real dxm;
 //<\INTERNAL>
 
 //<CONSTANT>
@@ -104,11 +112,14 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
 
       deltax  = phistarmin[ll]-xmed(id_star);
 
-      acc  = f[l_star]*deltax0; 
-      acc += 0.5*slopes[l_star]*(deltax1*deltax1-deltax*deltax);
-
-      acc += f[l_starp]*deltax2; 
-      acc += 0.5*slopes[l_starp]*(deltax3*deltax3-deltax4*deltax4);
+      acc = RAM_SUBCELL_INT(is_rho, l_star, deltax0,
+                            xmin(id_star+1)-xmin(id_star),
+                            deltax, deltax1, f, slopes, rho, q, s_rho);
+      if (umin_total > 0) {
+        acc += RAM_SUBCELL_INT(is_rho, l_starp, deltax2,
+                               xmin(id_starp+1)-xmin(id_starp),
+                               deltax4, deltax3, f, slopes, rho, q, s_rho);
+      }
 
       /* Whole cells strictly between p(i) and p(i+1), middle term of Eq. (22).
          The sum must be cyclic: across the periodic boundary p(i+1) < p(i),
@@ -117,7 +128,9 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
       for (n = 1; n < umin_total; n++) {
         m = id_star + n;
         if (m >= size_x) m -= size_x;
-        acc += f[m+j*pitch+k*stride]*(xmin(m+1)-xmin(m));
+        dxm = xmin(m+1) - xmin(m);
+        acc += RAM_WHOLE_INT(is_rho, m+j*pitch+k*stride, dxm,
+                             f, slopes, rho, q, s_rho);
       }
 
       aux[ll] = acc / (xmin(i+1)-xmin(i));

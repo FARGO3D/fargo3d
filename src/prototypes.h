@@ -347,10 +347,10 @@ ex void ComputeVweight_cpu(Field*,Field*);
 ex void ComputeResidual_cpu(real);
 ex void AdvectSHIFT_cpu(Field*, FieldInt2D*);
 ex void ChangeFrame_cpu(int, Field*, Field2D*);
-ex void AdvectRAM_cpu(real,Field*);
-ex void AdvectRAMlin_cpu(real,Field*);
+ex void AdvectRAM_cpu(real,Field*,Field*);
+ex void AdvectRAMCons_cpu(real,Field*);
 ex void RamComputeUstar_cpu(real);
-ex void RamSlopes_cpu(Field*);
+ex void RamSlopes_cpu(int,Field*,Field*);
 
 ex void copy_field_cpu(Field*,Field*);
 
@@ -550,10 +550,10 @@ ex void AdvectSHIFT_gpu(Field*, FieldInt2D*);
 ex void ComputeResidual_gpu(real);
 ex void ComputeVweight_gpu(Field*,Field*);
 ex void ChangeFrame_gpu(int, Field*, Field2D*);
-ex void AdvectRAM_gpu(real,Field*);
-ex void AdvectRAMlin_gpu(real,Field*);
+ex void AdvectRAM_gpu(real,Field*,Field*);
+ex void AdvectRAMCons_gpu(real,Field*);
 ex void RamComputeUstar_gpu(real);
-ex void RamSlopes_gpu(Field*);
+ex void RamSlopes_gpu(int,Field*,Field*);
 ex void Potential_gpu(void);
 ex void CorrectVtheta_gpu(real);
 ex void cfl_gpu(void);

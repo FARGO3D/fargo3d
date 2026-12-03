@@ -41,9 +41,13 @@ void TransportZ(Field *Q, Field *Qs, real dt) {
 }
 
 void XadvectRAM(Field* F, real dt){
-  RamSlopes(F);
-  if (toupper(*SPACING) == 'L') AdvectRAMlin(dt,F);
-  else AdvectRAM(dt,F);
+  if (F == Density) {
+    FARGO_SAFE(AdvectRAM(dt, Density, DensStar));
+  } else {
+    FARGO_SAFE(DivideByRho(F));
+    FARGO_SAFE(RamSlopes(1, DivRho, Slope));
+    FARGO_SAFE(AdvectRAMCons(dt, F));
+  }
 }
 
 void X_advection (Field *Vx_t, real dt) {
@@ -159,6 +163,7 @@ void transport(real dt){
     
 #else //RAM algorithm below
     FARGO_SAFE(RamComputeUstar(dt));
+    FARGO_SAFE(RamSlopes(0, Density, DensStar));
     
     XadvectRAM(Mpx,dt);
     XadvectRAM(Mmx,dt);

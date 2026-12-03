@@ -7,11 +7,12 @@
 #include "ram_index.h"
 //<\INCLUDES>
 
-void AdvectRAM_cpu(real dt, Field *F) {
+void AdvectRAM_cpu(real dt, Field *F, Field *S) {
 
 //<USER_DEFINED>
-  INPUT(Slope);
+  INPUT(S);
   INPUT(F);
+  OUTPUT(F);
   INPUT(UStarmin);
   INPUT(PhiStarmin);
   DRAFT(Pressure);
@@ -19,7 +20,7 @@ void AdvectRAM_cpu(real dt, Field *F) {
 
 //<EXTERNAL>
   real* f        = F->field_cpu;
-  real* slopes   = Slope->field_cpu;
+  real* slopes   = S->field_cpu;
   real* ustarmin = UStarmin->field_cpu;
   real* phistarmin = PhiStarmin->field_cpu;
   real* aux   = Pressure->field_cpu;
@@ -51,6 +52,7 @@ void AdvectRAM_cpu(real dt, Field *F) {
   real deltax3;
   real deltax4;
   real acc;
+  real term;
 //<\INTERNAL>
 
 //<CONSTANT>
@@ -74,8 +76,8 @@ void AdvectRAM_cpu(real dt, Field *F) {
       ll = l;
       llxp = lxp; 
       
-      RAM_LOCATE(id_star,  phistarmin[ll],   ustarmin[ll],   size_x); //p(i)
-      RAM_LOCATE(id_starp, phistarmin[llxp], ustarmin[llxp], size_x); //p(i+1)
+      id_star  = (int) ustarmin[ll];   //p(i)
+      id_starp = (int) ustarmin[llxp]; //p(i+1)
 
       l_star   = id_star  + j*pitch + k*stride;
       l_starp  = id_starp + j*pitch + k*stride;
@@ -100,11 +102,11 @@ void AdvectRAM_cpu(real dt, Field *F) {
 
       deltax  = phistarmin[ll]-xmed(id_star);
 
-      acc  = f[l_star]*deltax0; 
-      acc += 0.5*slopes[l_star]*(deltax1*deltax1-deltax*deltax);
-
-      acc += f[l_starp]*deltax2; 
-      acc += 0.5*slopes[l_starp]*(deltax3*deltax3-deltax4*deltax4);
+      RAM_SCALAR_SUBCELL_INT(acc, l_star, deltax0, deltax, deltax1, f, slopes);
+      if (umin_total > 0) {
+        RAM_SCALAR_SUBCELL_INT(term, l_starp, deltax2, deltax4, deltax3, f, slopes);
+        acc += term;
+      }
 
       /* Whole cells strictly between p(i) and p(i+1), middle term of Eq. (22).
          The sum must be cyclic: across the periodic boundary p(i+1) < p(i),
@@ -113,7 +115,7 @@ void AdvectRAM_cpu(real dt, Field *F) {
       for (n = 1; n < umin_total; n++) {
         m = id_star + n;
         if (m >= size_x) m -= size_x;
-        acc += f[m+j*pitch+k*stride]*(xmin(m+1)-xmin(m));
+        acc += RAM_WHOLE_INT(m+j*pitch+k*stride, xmin(m+1)-xmin(m), f);
       }
 
       aux[ll] = acc / (xmin(i+1)-xmin(i));

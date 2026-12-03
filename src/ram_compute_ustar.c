@@ -5,6 +5,7 @@
 
 //<INCLUDES>
 #include "fargo3d.h"
+#include "ram_index.h"
 //<\INCLUDES>
    
 void RamComputeUstar_cpu(real dt) {
@@ -36,6 +37,7 @@ void RamComputeUstar_cpu(real dt) {
   real x_mesh_I = X_mesh_I;
   real _xmin = XMIN;
   real _xmax = XMAX;
+  int is_lin = (toupper(*SPACING) == 'L');
 //<\EXTERNAL>
 
 //<INTERNAL>
@@ -44,7 +46,9 @@ void RamComputeUstar_cpu(real dt) {
   int k;
   int ll;
   int ll2D;
+  int p;
   real phi;
+  real ucand;
 //<\INTERNAL>
 
 //<CONSTANT>
@@ -93,8 +97,10 @@ void RamComputeUstar_cpu(real dt) {
 	}
 	if (phi < _xmin) phi = _xmin;
 
+	ucand = is_lin ? ((phi - _xmin)/(_xmax - _xmin)) : UX(phi);
+	RAM_LOCATE(p, phi, ucand, size_x);
 	phistarmin[ll] = phi;
-	ustarmin[ll] = UX(phi);
+	ustarmin[ll] = (real)p;
 
 //<\#>
 #ifdef X

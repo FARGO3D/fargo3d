@@ -49,7 +49,7 @@ void ChangeArch() {
   NewVelocity_z = NewVelocity_z_cpu;
   AdvectSHIFT   = AdvectSHIFT_cpu;
   AdvectRAM     = AdvectRAM_cpu;
-  AdvectRAMlin  = AdvectRAMlin_cpu;
+  AdvectRAMCons = AdvectRAMCons_cpu;
   RamSlopes     = RamSlopes_cpu;
   reduction_SUM = reduction_SUM_cpu;
   reduction_MIN = reduction_MIN_cpu;
@@ -283,7 +283,7 @@ void ChangeArch() {
   if (strcmp(name, "advectram") == 0) {
 	if(strval[0] == 'g'){
 	  AdvectRAM = AdvectRAM_gpu;
-	  AdvectRAMlin = AdvectRAMlin_gpu;
+	  AdvectRAMCons = AdvectRAMCons_gpu;
 	  printf("AdvectRam runs on the GPU\n");
 	}
   }
