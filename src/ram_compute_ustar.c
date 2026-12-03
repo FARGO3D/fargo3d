@@ -5,6 +5,7 @@
 
 //<INCLUDES>
 #include "fargo3d.h"
+#include "ram_index.h"
 //<\INCLUDES>
    
 void RamComputeUstar_cpu(real dt) {
@@ -36,6 +37,7 @@ void RamComputeUstar_cpu(real dt) {
   real x_mesh_I = X_mesh_I;
   real _xmin = XMIN;
   real _xmax = XMAX;
+  int is_lin = (toupper(*SPACING) == 'L');
 //<\EXTERNAL>
 
 //<INTERNAL>
@@ -44,11 +46,15 @@ void RamComputeUstar_cpu(real dt) {
   int k;
   int ll;
   int ll2D;
+  int p;
+  real phi;
+  real ucand;
 //<\INTERNAL>
 
 //<CONSTANT>
 // real xmin(Nx+2*NGHX+1);
 // real ymin(Ny+2*NGHY+1);
+// real zmin(Nz+2*NGHZ+1);
 //<\CONSTANT>
 
 //<MAIN_LOOP>
@@ -68,21 +74,33 @@ void RamComputeUstar_cpu(real dt) {
 	ll = l;
 	ll2D = l2D;
 
+	// vx is a linear velocity: the angular shift divides by the cylindrical
+	// radius, which is ymed(j)*sin(zmed(k)) in SPHERICAL (as in momenta_x.c).
 #ifdef CARTESIAN
-	phistarmin[ll] = xmin(i) - vxmed[ll2D]*dt;
-#else
-	phistarmin[ll] = xmin(i) - vxmed[ll2D]*dt/ymed(j);                
+	phi = xmin(i) - vxmed[ll2D]*dt;
+#endif
+#ifdef CYLINDRICAL
+	phi = xmin(i) - vxmed[ll2D]*dt/ymed(j);
+#endif
+#ifdef SPHERICAL
+	phi = xmin(i) - vxmed[ll2D]*dt/(ymed(j)*sin(zmed(k)));
 #endif
 
-	// Periodicity
-	while(phistarmin[ll] < _xmin) {
-	  phistarmin[ll] += (_xmax-_xmin);
+	// Periodicity.  The folded domain is half-open, [_xmin,_xmax), since
+	// _xmax is identified with _xmin.  Admitting _xmax gave u = 1 and an
+	// index one past the end of Xmed/Xmin.
+	while(phi < _xmin) {
+	  phi += (_xmax-_xmin);
 	}
-	while(phistarmin[ll] > _xmax) {
-	  phistarmin[ll] -= (_xmax-_xmin);
+	while(phi >= _xmax) {
+	  phi -= (_xmax-_xmin);
 	}
+	if (phi < _xmin) phi = _xmin;
 
-	ustarmin[ll] = UX(phistarmin[ll]);
+	ucand = is_lin ? ((phi - _xmin)/(_xmax - _xmin)) : UX(phi);
+	RAM_LOCATE(p, phi, ucand, size_x);
+	phistarmin[ll] = phi;
+	ustarmin[ll] = (real)p;
 
 //<\#>
 #ifdef X

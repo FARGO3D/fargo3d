@@ -210,7 +210,6 @@ void InitSpace() {
   boolean already_z=NO;
   int temp, relay;
   int init = 0;
-  int j_global, j_local;
 
  
   if (*SPACING=='F') { //Fixed spacing
@@ -277,34 +276,25 @@ void InitSpace() {
  else if (*SPACING=='N') {
 
 #ifdef X
-    Xmin(0) = XMIN;
-    for (i = 1; i<Nx+2*NGHX+1; i++) {
-      Xmin(i) = bisect(Xmin(i-1), 1.1*XMAX, Nx+2*NGHX+1, ux, 0);
-    }
-    // calcualte constants to optimize RamComputeUstar.c
+    /* The UX() constants must exist before the nodes are built, because the
+       nodes are now the roots of UX() itself (ux_indexmap() in mesh.c).
+       Previously the nodes came from ux(), so the mesh and the map RAM
+       inverts were two different roundings of u. */
     compute_ux_constants();
+    /* Absolute targets: Xmin(i) solves UX(x) = i/(Nx+2*NGHX) independently.
+       The chained form accumulated root-finding error along the mesh, so the
+       mesh did not close on XMAX and (int)(UX(Xmin(i))*Nx) could differ
+       from i. */
+    for (i = 0; i<Nx+2*NGHX+1; i++) {
+      Xmin(i) = xmin_node(i, Nx+2*NGHX);
+    }
 #endif //X
 #ifdef Y
-  real ymin_global;
-  ymin_global = YMIN;
-  Ymin(NGHY)  = YMIN;
-
-  for (j_global = NGHY; j_global < NY+NGHY+1; j_global++) { //Global loop
-    if (j_global > NGHY) ymin_global = bisect(ymin_global, 1.1*YMAX, NY+1, uy, 0);
-    j_local = j_global - Y0;
-    if ( (j_local > 0) && (j_local <= Ny+2*NGHY) )
-      Ymin(j_local)  =  ymin_global;
+  /* Same for Y.  ymin_node() is indexed globally, so all ranks build
+     bitwise identical nodes across active and ghost zones. */
+  for (j = 0; j < Ny+2*NGHY+1; j++) {
+    Ymin(j) = ymin_node(j + Y0);
   }
-  // Fill ghost zones using the fact that du is constant and we bisect in reverse order
-  if (J == 0) {
-    for (j = 0; j < NGHY; j++) 
-      Ymin(NGHY - (j+1)) = bisect(0.5*YMIN, Ymin(NGHY-j), NY+1, uy, 1);
-  }
-  if (J == Ncpu_x - 1) {
-    for (j = 0; j < NGHY; j++) 
-      Ymin(Ny+NGHY+j+1) = bisect(Ymin(Ny+NGHY+j), 1.5*YMAX, NY+1, uy, 0);
-  }
-
 #endif //Y
 
 #ifdef Z

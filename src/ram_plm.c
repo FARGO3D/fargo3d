@@ -7,16 +7,22 @@
 #include "fargo3d.h"
 //<\INCLUDES>
 
-void RamSlopes_cpu(Field *Q){
+void RamSlopes_cpu(int use_centroid, Field *Q, Field *S){
 
 //<USER_DEFINED>
   INPUT(Q);
-  OUTPUT(Slope);
+  OUTPUT(S);
+  if (use_centroid) {
+    INPUT(Density);
+    INPUT(DensStar);
+  }
 //<\USER_DEFINED>
     
 //<EXTERNAL>
-  real* slope = Slope->field_cpu;
-  real* q = Q->field_cpu;
+  real* slope = S->field_cpu;
+  real* q     = Q->field_cpu;
+  real* rho   = Density->field_cpu;
+  real* s_rho = DensStar->field_cpu;
   int pitch  = Pitch_cpu;
   int stride = Stride_cpu;
   int size_x = XIP; 
@@ -33,13 +39,20 @@ void RamSlopes_cpu(Field *Q){
   int llxp;
   real dqm;
   real dqp;
+  real rawm;
+  real rawp;
+  real s_max;
   real dxmed;
   real dxmedp;
+  real cB;
+  real cF;
+  real dx_i;
+  real tvd_fac;
+  real delta;
 //<\INTERNAL>
 
 //<CONSTANT>
   // real Sxi(Nx+2*NGHX);
-  // real xmin(Nx+2*NGHX+1);
 //<\CONSTANT>
 
 //<MAIN_LOOP>
@@ -60,16 +73,27 @@ void RamSlopes_cpu(Field *Q){
 	llxm = lxm;
 	llxp = lxp;
 
-	dxmed  = 0.5*( Sxi(i) + Sxi(ixm) );
-	dxmedp = 0.5*( Sxi(ixp) + Sxi(i) );
+	dx_i   = Sxi(i);
+	dxmed  = 0.5*( dx_i + Sxi(ixm) );
+	dxmedp = 0.5*( Sxi(ixp) + dx_i );
+	cB     = 2.0 * dxmed  / dx_i;
+	cF     = 2.0 * dxmedp / dx_i;
 
-	dqm = (q[ll]-q[llxm])/dxmed;
-	dqp = (q[llxp]-q[ll])/dxmedp;
-	if(dqp*dqm<=0.0)  slope[ll] = 0.0;
+	rawm = q[ll]-q[llxm];
+	rawp = q[llxp]-q[ll];
+	dqm  = rawm/dxmed;
+	dqp  = rawp/dxmedp;
 #ifndef DONOR
-	else  slope[ll] = (2.*dqp*dqm)/(dqm+dqp);
+	tvd_fac = 2.0;
+	if (use_centroid && rho[ll] > 0.0) {
+	  delta = fabs(s_rho[ll]) * dx_i / (6.0 * rho[ll]);
+	  if (delta > (1.0/3.0)) delta = 1.0/3.0;
+	  tvd_fac = 2.0 / (1.0 + delta);
+	}
+	s_max = tvd_fac * min2(fabs(rawm), fabs(rawp)) / dx_i;
+	NONUNIFORM_VL_SLOPE(slope[ll], dqm, dqp, cB, cF, s_max);
 #else
-	else  slope[ll] = 0.0;
+	slope[ll] = 0.0;
 #endif
 //<\#>
 #ifdef X

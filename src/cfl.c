@@ -113,6 +113,8 @@ void cfl_cpu() {
   real soundspeed;
   real soundspeed2;
   real viscosity;
+  real dt_cell;
+  real nan_check;
 //<\INTERNAL>
 
 //<CONSTANT>
@@ -183,6 +185,7 @@ void cfl_cpu() {
 #endif
 
 	soundspeed = sqrt(soundspeed2);
+	nan_check = soundspeed;
 
 #ifdef X
 	cfl1_a = soundspeed/zone_size_x(i,j,k);
@@ -198,12 +201,15 @@ void cfl_cpu() {
 
 #ifdef X
 	cfl2 = (max2(fabs(vxx),fabs(vxxp)))/zone_size_x(i,j,k);
+	nan_check += fabs(vxx) + fabs(vxxp);
 #endif
 #ifdef Y
 	cfl3 = (max2(fabs(vy[ll]),fabs(vy[llyp])))/zone_size_y(j,k);
+	nan_check += fabs(vy[ll]) + fabs(vy[llyp]);
 #endif
 #ifdef Z
 	cfl4 = (max2(fabs(vz[ll]),fabs(vz[llzp])))/zone_size_z(j,k);
+	nan_check += fabs(vz[ll]) + fabs(vz[llzp]);
 #endif
 
 #ifndef NOSUBSTEP2
@@ -246,11 +252,14 @@ void cfl_cpu() {
 #endif
 #endif
 	  
-	dtime[ll] = CFL/sqrt(cfl1*cfl1 + cfl2*cfl2 + 
-			     cfl3*cfl3 + cfl4*cfl4 + 
-			     cfl5*cfl5 + cfl6*cfl6 + 
-			     cfl7*cfl7 + cfl8*cfl8 +
-			     cfl9*cfl9 + cfl10*cfl10 );
+	dt_cell = CFL/sqrt(cfl1*cfl1 + cfl2*cfl2 + 
+			   cfl3*cfl3 + cfl4*cfl4 + 
+			   cfl5*cfl5 + cfl6*cfl6 + 
+			   cfl7*cfl7 + cfl8*cfl8 +
+			   cfl9*cfl9 + cfl10*cfl10 );
+	/* Map NaN/non-positive cell timesteps to 0.0 so plain MIN reductions
+	   (CPU, GPU, and MPI_MIN) always propagate invalid cells. */
+	dtime[ll] = (dt_cell > 0.0 && nan_check >= 0.0) ? dt_cell : 0.0;
 
 //<\#>
 #ifdef X

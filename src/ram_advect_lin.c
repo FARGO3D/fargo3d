@@ -4,6 +4,7 @@
 
 //<INCLUDES>
 #include "fargo3d.h"
+#include "ram_index.h"
 //<\INCLUDES>
 
 void AdvectRAMlin_cpu(real dt, Field *F) {
@@ -11,6 +12,9 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
 //<USER_DEFINED>
   INPUT(Slope);
   INPUT(F);
+  INPUT(Density);
+  INPUT(DivRho);
+  INPUT(DensStar);
   INPUT(PhiStarmin);
   DRAFT(Pressure);
 //<\USER_DEFINED>
@@ -18,6 +22,9 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
 //<EXTERNAL>
   real* f        = F->field_cpu;
   real* slopes   = Slope->field_cpu;
+  real* rho      = Density->field_cpu;
+  real* q        = DivRho->field_cpu;
+  real* s_rho    = DensStar->field_cpu;
   real* phistarmin = PhiStarmin->field_cpu;
   real* aux   = Pressure->field_cpu;
   int pitch  = Pitch_cpu;
@@ -28,6 +35,7 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
   int size_z = Nz+2*NGHZ;
   real _xmax = XMAX;
   real _xmin = XMIN;
+  int is_rho = (F == Density);
 //<\EXTERNAL>
 
 //<INTERNAL>
@@ -42,13 +50,15 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
   int l_star;
   int l_starp;
   int umin_total;
-  real phistarmin_last;
+  int n;
   real deltax;
   real deltax0;
   real deltax1;
   real deltax2;
   real deltax3;
   real deltax4;
+  real acc;
+  real dxm;
 //<\INTERNAL>
 
 //<CONSTANT>
@@ -73,8 +83,10 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
       llxp = lxp; 
       
 
-      id_star  = (int) ( (phistarmin[ll]-_xmin)/(_xmax-_xmin)*size_x);   //p(i)
-      id_starp = (int) ( (phistarmin[llxp]-_xmin)/(_xmax-_xmin)*size_x); //p(i+1)
+      RAM_LOCATE(id_star,  phistarmin[ll],
+                 (phistarmin[ll]  -_xmin)/(_xmax-_xmin), size_x); //p(i)
+      RAM_LOCATE(id_starp, phistarmin[llxp],
+                 (phistarmin[llxp]-_xmin)/(_xmax-_xmin), size_x); //p(i+1)
       
 
       l_star   = id_star  + j*pitch + k*stride;
@@ -84,8 +96,8 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
       while(umin_total < 0) umin_total += size_x;
 
       if(umin_total == 0){
-	      deltax0  = ( phistarmin[lxp]-phistarmin[ll]);
-	      deltax1  = ( phistarmin[lxp]-xmed(id_star) );
+	      deltax0  = ( phistarmin[llxp]-phistarmin[ll]);
+	      deltax1  = ( phistarmin[llxp]-xmed(id_star) );
 	      deltax2 = 0.0;
 	      deltax3 = 0.0;
 	      deltax4 = 0.0;
@@ -93,22 +105,35 @@ void AdvectRAMlin_cpu(real dt, Field *F) {
       else{
         deltax0 = ( xmin(id_star+1)-phistarmin[ll] );
 	      deltax1 = ( xmin(id_star+1)-xmed(id_star)  );
-	      deltax2 = ( phistarmin[lxp]-xmin(id_starp) );
-	      deltax3 = ( phistarmin[lxp]-xmed(id_starp) );
+	      deltax2 = ( phistarmin[llxp]-xmin(id_starp) );
+	      deltax3 = ( phistarmin[llxp]-xmed(id_starp) );
 	      deltax4 = ( xmin(id_starp) -xmed(id_starp) );
       }
 
       deltax  = phistarmin[ll]-xmed(id_star);
 
-      aux[ll]  = f[l_star]*deltax0; 
-      aux[ll] += 0.5*slopes[l_star]*(deltax1*deltax1-deltax*deltax);
+      acc = RAM_SUBCELL_INT(is_rho, l_star, deltax0,
+                            xmin(id_star+1)-xmin(id_star),
+                            deltax, deltax1, f, slopes, rho, q, s_rho);
+      if (umin_total > 0) {
+        acc += RAM_SUBCELL_INT(is_rho, l_starp, deltax2,
+                               xmin(id_starp+1)-xmin(id_starp),
+                               deltax4, deltax3, f, slopes, rho, q, s_rho);
+      }
 
-      aux[ll] += f[l_starp]*deltax2; 
-      aux[ll] += 0.5*slopes[l_starp]*(deltax3*deltax3-deltax4*deltax4);
+      /* Whole cells strictly between p(i) and p(i+1), middle term of Eq. (22).
+         The sum must be cyclic: across the periodic boundary p(i+1) < p(i),
+         and the original loop was empty, dropping these cells.  umin_total is
+         already the cyclic count, giving umin_total-1 whole cells. */
+      for (n = 1; n < umin_total; n++) {
+        m = id_star + n;
+        if (m >= size_x) m -= size_x;
+        dxm = xmin(m+1) - xmin(m);
+        acc += RAM_WHOLE_INT(is_rho, m+j*pitch+k*stride, dxm,
+                             f, slopes, rho, q, s_rho);
+      }
 
-      for(m=id_star+1; m<id_starp; m++) aux[ll] += f[m+j*pitch+k*stride]*(xmin(m+1)-xmin(m));
-
-      aux[ll] /= (xmin(i+1)-xmin(i));
+      aux[ll] = acc / (xmin(i+1)-xmin(i));
 //<\#>
 #ifdef X
       }

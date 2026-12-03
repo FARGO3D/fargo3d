@@ -49,7 +49,7 @@ void DivideByRho_cpu(Field *Q) {
 #endif
 //<#>
 	ll = l;
-	divrho[ll] = q[ll]/rho[ll];
+	divrho[ll] = (rho[ll] > 0.0) ? (q[ll]/rho[ll]) : 0.0;
 //<\#>
 #ifdef X
       }

@@ -32,8 +32,12 @@ void VanLeerY_a_cpu(Field *Q){
   real dqp;
   real rawm;
   real rawp;
-  real s_harm;
   real s_max;
+  real dy_j;
+  real dym;
+  real dyp;
+  real cB;
+  real cF;
   int ll;
   int llym;
   int llyp;
@@ -62,19 +66,20 @@ void VanLeerY_a_cpu(Field *Q){
 	llym = lym;
 	llyp = lyp;
 
+	dy_j = zone_size_y(j,k);
+	dym  = ymed(j)-ymed(j-1);
+	dyp  = ymed(j+1)-ymed(j);
 	rawm = q[ll]-q[llym];
 	rawp = q[llyp]-q[ll];
-	dqm = rawm/(ymed(j)-ymed(j-1));
-	dqp = rawp/(ymed(j+1)-ymed(j));
-	if(dqp*dqm<=0.0) slope[ll] = 0.0;
+	dqm  = rawm / dym;
+	dqp  = rawp / dyp;
 #ifndef DONOR
-	else {
-	  s_harm = 2.*dqp*dqm/(dqm+dqp);
-	  s_max = 2.0*min2(fabs(rawm),fabs(rawp))/zone_size_y(j,k);
-	  slope[ll] = (s_harm > 0.0) ? min2(s_harm, s_max) : max2(s_harm, -s_max);
-	}
+	cB    = 2.0 * dym / dy_j;
+	cF    = 2.0 * dyp / dy_j;
+	s_max = 2.0 * min2(fabs(rawm), fabs(rawp)) / dy_j;
+	NONUNIFORM_VL_SLOPE(slope[ll], dqm, dqp, cB, cF, s_max);
 #else
-	else  slope[ll] = 0.0;
+	slope[ll] = 0.0;
 #endif
 //<\#>
 #ifdef X

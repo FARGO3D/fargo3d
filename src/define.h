@@ -141,12 +141,17 @@
 #define MERGE 1
 
 //Definitions used for reductions on CPU and GPU
+/* Standard MIN/MAX for CPU and GPU reductions.
+ * CFL NaNs are mapped to 0.0 at the source (cfl.c, cfl_b.c), so plain
+ * reductions propagate invalid cells without multi-evaluating operands
+ * (important for volatile shared-memory reductions on GPU).  The stray
+ * trailing semicolon of the CPU forms is removed. */
 #ifdef __GPU
-#define MIN(a,b)  min((a),(b))
-#define MAX(a,b)  max((a),(b))
+#define MIN(a,b) min((a),(b))
+#define MAX(a,b) max((a),(b))
 #else
-#define MIN(a,b) ((a) < (b) ? (a) : (b));
-#define MAX(a,b) ((a) > (b) ? (a) : (b));
+#define MIN(a,b) ((a) < (b) ? (a) : (b))
+#define MAX(a,b) ((a) > (b) ? (a) : (b))
 #endif
 #define max2(a,b) ((a) > (b) ? (a) : (b))
 #define min2(a,b) ((a) < (b) ? (a) : (b))
@@ -636,4 +641,31 @@ a bug and obtain hints about its origin. */
   if ( x >   xma && x <=  xmb ) output = GX_M (x) + xmc3 ; \
   if ( x >   xmb              ) output = FX   (x) + xmc4 ; \
   output;})
+
+/* Mignone (2014, JCoPh 270:784, Sec. 3.1) generalized harmonic van Leer slope
+   for non-uniform grids, written in ratio form r in (0,1] to avoid underflow/
+   overflow, with an explicit TVD safety clamp s_max for abrupt cell jumps
+   where cF*cB < cF + cB. */
+#define NONUNIFORM_VL_SLOPE(out, dqm, dqp, cB, cF, s_max)                     \
+  do {                                                                        \
+    const real _dqm = (dqm);                                                  \
+    const real _dqp = (dqp);                                                  \
+    if (_dqp * _dqm <= 0.0) {                                                 \
+      (out) = 0.0;                                                            \
+    } else {                                                                  \
+      const real _cB = (cB);                                                  \
+      const real _cF = (cF);                                                  \
+      const real _sm = (s_max);                                               \
+      real _r, _sh;                                                           \
+      if (fabs(_dqp) <= fabs(_dqm)) {                                         \
+        _r  = _dqp / _dqm;                                                    \
+        _sh = _dqp * (_cF + _cB * _r) / (1.0 + (_cF + _cB - 2.0) * _r + _r * _r); \
+      } else {                                                                \
+        _r  = _dqm / _dqp;                                                    \
+        _sh = _dqm * (_cB + _cF * _r) / (1.0 + (_cF + _cB - 2.0) * _r + _r * _r); \
+      }                                                                       \
+      (out) = (_sh > 0.0) ? min2(_sh, _sm) : max2(_sh, -_sm);                 \
+    }                                                                         \
+  } while (0)
+
   

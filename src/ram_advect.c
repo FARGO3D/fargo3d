@@ -4,13 +4,15 @@
 
 //<INCLUDES>
 #include "fargo3d.h"
+#include "ram_index.h"
 //<\INCLUDES>
 
-void AdvectRAM_cpu(real dt, Field *F) {
+void AdvectRAM_cpu(real dt, Field *F, Field *S) {
 
 //<USER_DEFINED>
-  INPUT(Slope);
+  INPUT(S);
   INPUT(F);
+  OUTPUT(F);
   INPUT(UStarmin);
   INPUT(PhiStarmin);
   DRAFT(Pressure);
@@ -18,7 +20,7 @@ void AdvectRAM_cpu(real dt, Field *F) {
 
 //<EXTERNAL>
   real* f        = F->field_cpu;
-  real* slopes   = Slope->field_cpu;
+  real* slopes   = S->field_cpu;
   real* ustarmin = UStarmin->field_cpu;
   real* phistarmin = PhiStarmin->field_cpu;
   real* aux   = Pressure->field_cpu;
@@ -42,13 +44,15 @@ void AdvectRAM_cpu(real dt, Field *F) {
   int l_star;
   int l_starp;
   int umin_total;
-  real phistarmin_last;
+  int n;
   real deltax;
   real deltax0;
   real deltax1;
   real deltax2;
   real deltax3;
   real deltax4;
+  real acc;
+  real term;
 //<\INTERNAL>
 
 //<CONSTANT>
@@ -72,20 +76,18 @@ void AdvectRAM_cpu(real dt, Field *F) {
       ll = l;
       llxp = lxp; 
       
-      id_star  = (int) (ustarmin[ll]*size_x);   //p(i)
-      id_starp = (int) (ustarmin[llxp]*size_x); //p(i+1)
-      
+      id_star  = (int) ustarmin[ll];   //p(i)
+      id_starp = (int) ustarmin[llxp]; //p(i+1)
+
       l_star   = id_star  + j*pitch + k*stride;
       l_starp  = id_starp + j*pitch + k*stride;
       
       umin_total  = (id_starp-id_star);
       while(umin_total < 0) umin_total += size_x;
 
-      //idm = (int) ( umin_total/(umin_total+1e-17) );
-
       if(umin_total == 0){
-	      deltax0  = ( phistarmin[lxp]-phistarmin[ll]);
-	      deltax1  = ( phistarmin[lxp]-xmed(id_star) );
+	      deltax0  = ( phistarmin[llxp]-phistarmin[ll]);
+	      deltax1  = ( phistarmin[llxp]-xmed(id_star) );
 	      deltax2 = 0.0;
 	      deltax3 = 0.0;
 	      deltax4 = 0.0;
@@ -93,22 +95,30 @@ void AdvectRAM_cpu(real dt, Field *F) {
       else{
         deltax0 = ( xmin(id_star+1)-phistarmin[ll] );
 	      deltax1 = ( xmin(id_star+1)-xmed(id_star)  );
-	      deltax2 = ( phistarmin[lxp]-xmin(id_starp) );
-	      deltax3 = ( phistarmin[lxp]-xmed(id_starp) );
+	      deltax2 = ( phistarmin[llxp]-xmin(id_starp) );
+	      deltax3 = ( phistarmin[llxp]-xmed(id_starp) );
 	      deltax4 = ( xmin(id_starp) -xmed(id_starp) );
       }
 
       deltax  = phistarmin[ll]-xmed(id_star);
 
-      aux[ll]  = f[l_star]*deltax0; 
-      aux[ll] += 0.5*slopes[l_star]*(deltax1*deltax1-deltax*deltax);
+      RAM_SCALAR_SUBCELL_INT(acc, l_star, deltax0, deltax, deltax1, f, slopes);
+      if (umin_total > 0) {
+        RAM_SCALAR_SUBCELL_INT(term, l_starp, deltax2, deltax4, deltax3, f, slopes);
+        acc += term;
+      }
 
-      aux[ll] += f[l_starp]*deltax2; 
-      aux[ll] += 0.5*slopes[l_starp]*(deltax3*deltax3-deltax4*deltax4);
+      /* Whole cells strictly between p(i) and p(i+1), middle term of Eq. (22).
+         The sum must be cyclic: across the periodic boundary p(i+1) < p(i),
+         and the original loop was empty, dropping these cells.  umin_total is
+         already the cyclic count, giving umin_total-1 whole cells. */
+      for (n = 1; n < umin_total; n++) {
+        m = id_star + n;
+        if (m >= size_x) m -= size_x;
+        acc += RAM_WHOLE_INT(m+j*pitch+k*stride, xmin(m+1)-xmin(m), f);
+      }
 
-      for(m=id_star+1; m<id_starp; m++) aux[ll] += f[m+j*pitch+k*stride]*(xmin(m+1)-xmin(m));
-
-      aux[ll] /= (xmin(i+1)-xmin(i));
+      aux[ll] = acc / (xmin(i+1)-xmin(i));
 //<\#>
 #ifdef X
       }

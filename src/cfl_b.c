@@ -22,10 +22,15 @@ void cfl_b(){
 #ifdef CARTESIAN
 	shearlimit = CFL*Mindx / fabs(vxmed[l2D]-vxmed[l2D+1]);
 #endif
-#if defined(CYLINDRICAL) || defined(SPHERICAL)
+#ifdef CYLINDRICAL
 	shearlimit = CFL*Mindx / fabs(vxmed[l2D]/Ymed(j)-vxmed[l2D+1]/Ymed(j+1));
 #endif
-	if (shearlimit < Min[FluidIndex]) {
+#ifdef SPHERICAL
+	shearlimit = CFL*Mindx*sin(Zmed(k)) / fabs(vxmed[l2D]/Ymed(j)-vxmed[l2D+1]/Ymed(j+1));
+#endif
+	if (!(shearlimit > 0.0)) {
+	  Min[FluidIndex] = 0.0;
+	} else if (shearlimit < Min[FluidIndex]) {
 	  Min[FluidIndex] = shearlimit;
 	}
 #ifdef Y

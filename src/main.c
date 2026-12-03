@@ -288,9 +288,9 @@ OMEGAFRAME (which is used afterwards to build the initial Vx field. */
   }
 
 #if !defined(STANDARD) && !defined(RAM)
-if (*SPACING=='N'){
+if (*SPACING=='N' && XMC>0){
   mastererr ("Warning: Mesh must be unifrom in x-direction to use FARGO advection.\n");
-  mastererr ("Warning: If SPACING is set to 'N', use -DSTANDARD or -DRAM in .opt file.\n");
+  mastererr ("Warning: If SPACING is set to 'N' and XMC>0, use -DSTANDARD or -DRAM in .opt file.\n");
   prs_exit (1);
 }
 #endif
@@ -298,6 +298,30 @@ if (*SPACING=='N'){
   mastererr ("Warning: Current version of MHD module does not include RAM.\n");
   mastererr ("Warning: If SPACING is set to 'N', use -DSTANDARD in .opt file.\n");
   prs_exit (1);
+#endif
+#ifdef RAM
+/* RAM finds the departure cell by inverting the mesh-density function u
+   (ram_index.h).  A mesh read from domain_x.dat (Spacing F) is unrelated to u,
+   so every index would be silently wrong. */
+if (toupper(*SPACING)=='F') {
+  mastererr ("Error: RAM cannot be used with SPACING = 'F'.\n");
+  mastererr ("RAM indexes the mesh through the cumulative mesh-density function,\n");
+  mastererr ("which is unrelated to a mesh supplied via domain_x.dat.\n");
+  mastererr ("Use SPACING = 'N' (mesh-density function) or a uniform mesh\n");
+  mastererr ("('Lin'/'Log'), or build with -DSTANDARD instead.\n");
+  prs_exit (1);
+}
+#ifdef GHOSTSX
+  mastererr ("Error: RAM cannot be used with -DGHOSTSX (NGHX > 0).\n");
+  prs_exit (1);
+#endif
+#if defined(GPU) && !defined(BIGMEM)
+if ((Nx+2*NGHX+1 > 2564) || (Ny+2*NGHY+1 > 2564) || (Nz+2*NGHZ+1 > 2564)) {
+  mastererr ("Error: Grid size exceeds GPU constant memory limit without BIGMEM=1.\n");
+  mastererr ("Rebuild with BIGMEM=1.\n");
+  prs_exit (1);
+}
+#endif
 #endif
 
   GetHostsList ();

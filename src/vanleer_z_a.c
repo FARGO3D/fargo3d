@@ -32,8 +32,13 @@ void VanLeerZ_a_cpu(Field *Q){
   real dqp;
   real rawm;
   real rawp;
-  real s_harm;
   real s_max;
+  real dz_k;
+  real dzm;
+  real dzp;
+  real dzk_raw;
+  real cB;
+  real cF;
   int ll;
   int llzm;
   int llzp;
@@ -63,24 +68,26 @@ void VanLeerZ_a_cpu(Field *Q){
 	llzm = lzm;
 	llzp = lzp;
 
-	rawm = q[ll]-q[llzm];
-	rawp = q[llzp]-q[ll];
+	dz_k    = zone_size_z(j,k);
+	dzk_raw = zmin(k+1)-zmin(k);
+	dzm     = zmed(k)-zmed(k-1);
+	dzp     = zmed(k+1)-zmed(k);
+	rawm    = q[ll]-q[llzm];
+	rawp    = q[llzp]-q[ll];
 #ifdef SPHERICAL
-	dqm = rawm/(ymed(j)*(zmed(k)-zmed(k-1)));
-	dqp = rawp/(ymed(j)*(zmed(k+1)-zmed(k)));
+	dqm = rawm/(ymed(j)*dzm);
+	dqp = rawp/(ymed(j)*dzp);
 #else
-	dqm = rawm/(zmed(k)-zmed(k-1));
-	dqp = rawp/(zmed(k+1)-zmed(k));
+	dqm = rawm/dzm;
+	dqp = rawp/dzp;
 #endif
-	if(dqp*dqm<=0.0) slope[ll] = 0.0;
 #ifndef DONOR
-	else {
-	  s_harm = 2.*dqp*dqm/(dqm+dqp);
-	  s_max = 2.0*min2(fabs(rawm),fabs(rawp))/zone_size_z(j,k);
-	  slope[ll] = (s_harm > 0.0) ? min2(s_harm, s_max) : max2(s_harm, -s_max);
-	}
+	cB    = 2.0 * dzm / dzk_raw;
+	cF    = 2.0 * dzp / dzk_raw;
+	s_max = 2.0 * min2(fabs(rawm), fabs(rawp)) / dz_k;
+	NONUNIFORM_VL_SLOPE(slope[ll], dqm, dqp, cB, cF, s_max);
 #else
-	else  slope[ll] = 0.0;
+	slope[ll] = 0.0;
 #endif
 //<\#>
 #ifdef X

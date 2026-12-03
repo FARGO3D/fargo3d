@@ -35,8 +35,12 @@ void VanLeerX_a_cpu(Field *Q){
   real dqp;
   real rawm;
   real rawp;
-  real s_harm;
   real s_max;
+  real dx_i;
+  real inv_dxm;
+  real inv_dxp;
+  real cB;
+  real cF;
 //<\INTERNAL>
 
 //<CONSTANT>
@@ -64,20 +68,21 @@ void VanLeerX_a_cpu(Field *Q){
 	llxm = lxm;
 	llxp = lxp;
 	
+	dx_i    = zone_size_x(i,j,k);
+	inv_dxm = Inv_zone_size_xmed(i,j,k);
+	inv_dxp = Inv_zone_size_xmed(ixp,j,k);
 	rawm = q[ll]-q[llxm];
 	rawp = q[llxp]-q[ll];
-	dqm = rawm*Inv_zone_size_xmed(i,j,k);
-	dqp = rawp*Inv_zone_size_xmed(ixp,j,k);
+	dqm  = rawm * inv_dxm;
+	dqp  = rawp * inv_dxp;
 
-	if(dqp*dqm<=0.0)  slope[ll] = 0.0;
 #ifndef DONOR
-	else {
-	  s_harm = (2.*dqp*dqm) /(dqm+dqp);
-	  s_max = 2.0*min2(fabs(rawm),fabs(rawp))/zone_size_x(i,j,k);
-	  slope[ll] = (s_harm > 0.0) ? min2(s_harm, s_max) : max2(s_harm, -s_max);
-	}
+	cB    = 2.0 / (dx_i * inv_dxm);
+	cF    = 2.0 / (dx_i * inv_dxp);
+	s_max = 2.0 * min2(fabs(rawm), fabs(rawp)) / dx_i;
+	NONUNIFORM_VL_SLOPE(slope[ll], dqm, dqp, cB, cF, s_max);
 #else
-	else  slope[ll] = 0.0;
+	slope[ll] = 0.0;
 #endif
 //<\#>
 #ifdef X
